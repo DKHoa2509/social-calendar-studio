@@ -12,7 +12,7 @@ If you discover a security vulnerability in Brightbean, please report it respons
 
 **Do not open a public GitHub issue for security vulnerabilities.**
 
-Instead, please email **security@brightbean.xyz** with:
+Instead, use [private vulnerability reporting](https://github.com/DKHoa2509/social-calendar-studio/security/advisories/new) with:
 
 - A description of the vulnerability
 - Steps to reproduce
@@ -24,6 +24,8 @@ Instead, please email **security@brightbean.xyz** with:
 - **Acknowledgment** within 48 hours
 - **Status update** within 7 days with an assessment and expected timeline
 - **Fix and disclosure** coordinated with you before any public announcement
+
+This is a modified fork. A problem that also exists in the original [BrightBean Studio](https://github.com/brightbeanxyz/brightbean-studio) should be reported to its authors as well, at security@brightbean.xyz.
 
 ## Scope
 
