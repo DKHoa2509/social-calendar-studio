@@ -1,0 +1,94 @@
+{% extends "client_portal/portal_base.html" %}
+{% load tz %}
+{% block title %}Calendar - {{ workspace.name }}{% endblock %}
+
+{% block content %}
+{# Links work as plain links; htmx only swaps this block so the page keeps its scroll position. #}
+<div id="portal-calendar" hx-target="#portal-calendar" hx-select="#portal-calendar" hx-swap="outerHTML" hx-push-url="true">
+
+    <div class="flex items-center justify-between gap-2 mb-3">
+        <h1 class="text-[1.375rem] font-bold tracking-tight" style="color: var(--text-primary);">{{ month|date:"F Y" }}</h1>
+        <div class="flex items-center gap-1.5">
+            {% if previous %}
+            <a href="?month={{ previous|date:'Y-m' }}{{ filter_query }}" hx-get="?month={{ previous|date:'Y-m' }}{{ filter_query }}" aria-label="Previous month"
+               class="w-11 h-11 rounded-full border border-stone-200 bg-white flex items-center justify-center text-stone-600 hover:bg-stone-50">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </a>
+            {% endif %}
+            {% if next %}
+            <a href="?month={{ next|date:'Y-m' }}{{ filter_query }}" hx-get="?month={{ next|date:'Y-m' }}{{ filter_query }}" aria-label="Next month"
+               class="w-11 h-11 rounded-full border border-stone-200 bg-white flex items-center justify-center text-stone-600 hover:bg-stone-50">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if categories %}
+    <form method="get" hx-get="{% url 'client_portal:calendar' %}" hx-trigger="change" class="mb-3">
+        <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+        <input type="hidden" name="day" value="{{ selected|date:'Y-m-d' }}">
+        {# 16px text: iOS zooms the page into any smaller field. #}
+        <select name="category" aria-label="Show posts for" class="w-full sm:w-72 h-11 px-3 text-base rounded-lg border border-stone-300 bg-white text-stone-800">
+            <option value="">All ({{ categories|length }})</option>
+            {% for option in categories %}
+            <option value="{{ option.id }}" {% if option == category %}selected{% endif %}>{{ option.name }}</option>
+            {% endfor %}
+        </select>
+        <noscript><button type="submit" class="mt-2 px-4 h-11 rounded-full border border-stone-300 bg-white text-sm font-semibold">Show</button></noscript>
+    </form>
+    {% endif %}
+
+    <p class="text-[0.8125rem] mb-3" style="color: var(--text-secondary);">
+        {{ post_count }} post{{ post_count|pluralize }} this month{% if review_count %} · <strong class="text-amber-800">{{ review_count }} need{{ review_count|pluralize:"s," }} your review</strong>{% endif %}
+    </p>
+
+    <div class="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[0.6875rem] font-semibold text-stone-500 mb-1" aria-hidden="true">
+        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+    </div>
+    <div class="grid grid-cols-7 gap-1 sm:gap-1.5">
+        {% for week in weeks %}{% for cell in week %}
+        {% if cell is None %}<span></span>
+        {% else %}
+        <a href="?month={{ month|date:'Y-m' }}&day={{ cell.date|date:'Y-m-d' }}{{ filter_query }}" hx-get="?month={{ month|date:'Y-m' }}&day={{ cell.date|date:'Y-m-d' }}{{ filter_query }}"
+           aria-label="{{ cell.date|date:'F j' }}, {{ cell.posts|length }} post{{ cell.posts|length|pluralize }}{% if cell.needs_review %}, needs your review{% endif %}"
+           {% if cell.is_selected %}aria-current="date"{% endif %}
+           class="block min-w-0 rounded-lg overflow-hidden bg-white border {% if cell.is_selected %}border-stone-900 ring-1 ring-stone-900{% else %}border-stone-200{% endif %}">
+            <span class="flex items-center justify-between px-1 h-5 text-[0.6875rem] {% if cell.is_today %}font-bold text-stone-900 underline{% else %}font-medium text-stone-600{% endif %}">
+                {{ cell.date.day }}
+                {% if cell.needs_review %}<span class="w-2 h-2 rounded-full bg-amber-500"></span>{% endif %}
+            </span>
+            <span class="relative block aspect-square">
+                {% if cell.lead %}
+                {% include "client_portal/_calendar_thumb.html" with post=cell.lead %}
+                {% if cell.more %}<span class="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/70 text-white text-[0.625rem] font-bold leading-4">+{{ cell.more }}</span>{% endif %}
+                {% endif %}
+            </span>
+        </a>
+        {% endif %}
+        {% endfor %}{% endfor %}
+    </div>
+
+    <section class="mt-6" aria-live="polite">
+        <h2 class="text-[1rem] font-bold mb-2" style="color: var(--text-primary);">{{ selected|date:"l, F j" }}</h2>
+        <div class="space-y-2">
+            {% for post in selected_posts %}
+            <a href="{% url 'client_portal:calendar_post' post_id=post.id %}{% if category %}?category={{ category.id }}{% endif %}"
+               class="flex gap-3 p-2.5 rounded-xl border border-stone-200 bg-white hover:border-stone-300">
+                <span class="relative block w-16 h-16 flex-shrink-0 rounded-lg overflow-hidden">{% include "client_portal/_calendar_thumb.html" %}</span>
+                <span class="min-w-0 flex-1">
+                    <span class="flex items-center gap-2 flex-wrap text-[0.75rem] text-stone-500">
+                        {{ post.scheduled_at|timezone:portal_tz|date:"g:i A" }}
+                        {% include "client_portal/_calendar_status.html" with status=post.shown_status %}
+                    </span>
+                    <span class="text-[0.875rem] font-medium text-stone-900 line-clamp-2 mt-0.5">{{ post.title|default:post.caption_snippet|default:"Untitled post" }}</span>
+                    {% if post.category %}<span class="block text-[0.75rem] text-stone-500 truncate">{{ post.category.name }}{% if post.client_label %} · {{ post.client_label }}{% endif %}</span>{% endif %}
+                </span>
+            </a>
+            {% empty %}
+            <p class="py-6 text-center text-[0.875rem] text-stone-500 rounded-xl border border-dashed border-stone-300">Nothing planned for this day.</p>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}

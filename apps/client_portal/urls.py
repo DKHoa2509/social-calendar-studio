@@ -1,12 +1,14 @@
 from django.urls import path
 
-from . import views
+from . import views, views_calendar
 
 app_name = "client_portal"
 
 urlpatterns = [
     path("expired/", views.magic_link_expired, name="magic_link_expired"),
     path("", views.portal_dashboard, name="dashboard"),
+    path("calendar/", views_calendar.portal_calendar, name="calendar"),
+    path("calendar/<uuid:post_id>/", views_calendar.portal_calendar_post, name="calendar_post"),
     path("approvals/", views.portal_approval_queue, name="approval_queue"),
     path("approvals/<uuid:post_id>/approve/", views.portal_approve, name="approve"),
     path("approvals/<uuid:post_id>/request-changes/", views.portal_request_changes, name="request_changes"),

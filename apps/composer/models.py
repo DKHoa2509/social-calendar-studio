@@ -264,6 +264,17 @@ class Post(models.Model):
     # is actually scheduled.
     proposed_publish_at = models.DateTimeField(blank=True, null=True)
 
+    # Client portal calendar. A post normally reaches the client only once it is
+    # out for their approval; this shares it earlier, e.g. a planned topic.
+    client_visible = models.BooleanField(default=False, db_default=False)
+    client_label = models.CharField(
+        max_length=60,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Short format label shown to clients, e.g. 'Reel'.",
+    )
+
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -508,6 +519,13 @@ class PlatformPost(models.Model):
         blank=True,
         default="",
         help_text="The post ID on the platform after publishing.",
+    )
+    permalink = models.URLField(
+        max_length=500,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="Public link to the live post, shown in the client portal.",
     )
     publish_error = models.TextField(blank=True, default="")
     published_at = models.DateTimeField(blank=True, null=True)

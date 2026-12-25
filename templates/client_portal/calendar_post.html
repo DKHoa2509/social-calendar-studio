@@ -1,0 +1,104 @@
+{% extends "client_portal/portal_base.html" %}
+{% load tz %}
+{% block title %}{{ post.title|default:"Post" }} - {{ workspace.name }}{% endblock %}
+
+{% block content %}
+<div id="portal-post" class="max-w-[560px] mx-auto"
+     hx-trigger="portalAction from:body" hx-get="{{ request.get_full_path }}" hx-select="#portal-post" hx-target="this" hx-swap="outerHTML">
+
+    <a href="{% url 'client_portal:calendar' %}{% if post_day %}?month={{ post_day|date:'Y-m' }}&day={{ post_day|date:'Y-m-d' }}{{ filter_query }}{% endif %}"
+       class="inline-flex items-center gap-1 h-11 text-[0.875rem] font-medium text-stone-600">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        Calendar
+    </a>
+
+    <article class="rounded-2xl border border-stone-200 bg-white overflow-hidden">
+        <header class="p-4">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[0.8125rem] font-semibold text-stone-700 min-w-0 truncate">{{ post.category.name|default:workspace.name }}</span>
+                {% include "client_portal/_calendar_status.html" with status=post.shown_status %}
+            </div>
+            <p class="mt-1 text-[1rem] font-bold text-stone-900">
+                {% if post.scheduled_at %}{{ post.scheduled_at|timezone:portal_tz|date:"D, M j, Y · g:i A T" }}{% else %}No date yet{% endif %}
+            </p>
+            <p class="text-[0.8125rem] text-stone-500">
+                {% for pp in post.platform_posts.all %}{{ pp.social_account.get_platform_display }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if post.client_label %}{% if post.platform_posts.all %} · {% endif %}{{ post.client_label }}{% endif %}
+            </p>
+        </header>
+
+        {% for group in media_groups %}
+        {% if group.channels %}<p class="px-4 pt-2 pb-1 text-[0.75rem] font-semibold text-stone-500">{{ group.channels }}</p>{% endif %}
+        <div class="flex overflow-x-auto snap-x snap-mandatory bg-stone-100">
+            {% for asset in group.assets %}
+            <div class="w-full flex-shrink-0 snap-center flex items-center justify-center">
+                {% if asset.media_type == 'video' %}
+                <video controls playsinline preload="metadata" {% if asset.thumbnail %}poster="{{ asset.thumbnail.url }}"{% endif %} class="w-full max-h-[70vh] bg-black">
+                    <source src="{{ asset.file.url }}" type="{{ asset.mime_type|default:'video/mp4' }}">
+                </video>
+                {% elif asset.media_type == 'document' %}
+                <a href="{{ asset.file.url }}" class="p-8 text-[0.875rem] font-medium underline text-stone-700">{{ asset.filename }}</a>
+                {% else %}
+                <img src="{{ asset.file.url }}" alt="{{ asset.alt_text }}" class="w-full max-h-[70vh] object-contain">
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% if group.assets|length > 1 %}<p class="py-1.5 text-center text-[0.75rem] text-stone-500">Swipe to see all {{ group.assets|length }}</p>{% endif %}
+        {% empty %}
+        <div class="mx-4 aspect-[4/3] rounded-xl border-2 border-dashed border-stone-300 bg-stone-50 flex items-center justify-center text-center px-6 text-[0.875rem] text-stone-500">
+            {% if post.media_is_late %}Image not available here{% else %}Image coming soon{% endif %}
+        </div>
+        {% endfor %}
+
+        <div class="p-4">
+            {% if post.caption %}
+            <p class="text-[0.9375rem] leading-relaxed text-stone-800 whitespace-pre-line break-words">{{ post.caption }}</p>
+            {% else %}
+            <p class="text-[1rem] font-semibold text-stone-900">{{ post.title|default:"Untitled post" }}</p>
+            <p class="mt-1 text-[0.875rem] text-stone-500">Topic only for now. The text and images are still being prepared.</p>
+            {% endif %}
+
+            {% for pp in live_links %}
+            <a href="{{ pp.permalink }}" target="_blank" rel="noopener noreferrer"
+               class="mt-3 flex items-center justify-center h-11 rounded-full border border-stone-300 text-[0.875rem] font-semibold text-stone-800">View on {{ pp.social_account.get_platform_display }}</a>
+            {% empty %}
+            {% if post.shown_status.key == 'published' or post.shown_status.key == 'passed' %}
+            <p class="mt-3 text-[0.8125rem] text-stone-500">The link to the live post hasn't been added yet.</p>
+            {% endif %}
+            {% endfor %}
+
+            {% if my_last_action.comment %}
+            <div class="mt-4 p-3 rounded-lg bg-stone-50 border border-stone-200">
+                <p class="text-[0.75rem] font-semibold text-stone-500">Your note, {{ my_last_action.created_at|timezone:portal_tz|date:"M j, g:i A" }}</p>
+                <p class="mt-0.5 text-[0.875rem] text-stone-800 whitespace-pre-line break-words">{{ my_last_action.comment }}</p>
+            </div>
+            {% endif %}
+        </div>
+    </article>
+
+    {% if post.shown_status.key == 'review' %}
+    {# Stays within thumb reach while the client scrolls a long caption. #}
+    <div x-data="{ asking: false, comment: '' }" class="sticky bottom-0 z-20 -mx-4 sm:mx-0 mt-4 px-4 py-3 border-t border-stone-200 bg-white">
+        <div x-show="!asking" class="flex gap-2">
+            <button type="button" hx-post="{% url 'client_portal:approve' post_id=post.id %}" hx-swap="none" hx-disabled-elt="this"
+                    class="flex-1 h-12 rounded-full bg-green-700 text-white text-[0.9375rem] font-semibold disabled:opacity-60">Approve</button>
+            <button type="button" @click="asking = true; $nextTick(() => $refs.note.focus())"
+                    class="flex-1 h-12 rounded-full border border-stone-300 bg-white text-stone-800 text-[0.9375rem] font-semibold">Request changes</button>
+        </div>
+        <form x-show="asking" x-cloak hx-post="{% url 'client_portal:request_changes' post_id=post.id %}" hx-swap="none" hx-disabled-elt="find button[type=submit]">
+            <label for="change-note" class="block mb-1.5 text-[0.875rem] font-semibold text-stone-800">What should we change?</label>
+            <textarea id="change-note" name="comment" x-ref="note" x-model="comment" rows="3" required
+                      class="w-full px-3 py-2 text-base rounded-lg border border-stone-300 resize-none"></textarea>
+            <div class="flex gap-2 mt-2">
+                <button type="button" @click="asking = false" class="h-12 px-5 rounded-full text-[0.9375rem] font-medium text-stone-600">Cancel</button>
+                <button type="submit" :disabled="!comment.trim()" class="flex-1 h-12 rounded-full bg-stone-900 text-white text-[0.9375rem] font-semibold disabled:opacity-50">Send request</button>
+            </div>
+        </form>
+    </div>
+    {% elif next_post %}
+    <div class="sticky bottom-0 z-20 -mx-4 sm:mx-0 mt-4 px-4 py-3 border-t border-stone-200 bg-white">
+        <a href="{% url 'client_portal:calendar_post' post_id=next_post.id %}{% if category %}?category={{ category.id }}{% endif %}" class="flex items-center justify-center h-12 rounded-full bg-stone-900 text-white text-[0.9375rem] font-semibold">Next post to review</a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

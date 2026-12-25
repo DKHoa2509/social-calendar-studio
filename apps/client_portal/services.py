@@ -128,6 +128,18 @@ def peek_magic_link(token_string):
     return token
 
 
+def is_link_of_current_session(request, token_string):
+    """Whether *token_string* was issued to the client already signed in here, for this workspace."""
+    if not request.user.is_authenticated or not request.session.get("is_portal_session"):
+        return False
+    return MagicLinkToken.objects.filter(
+        token=token_string,
+        is_consumed=True,
+        user=request.user,
+        workspace_id=request.session.get("portal_workspace_id"),
+    ).exists()
+
+
 def consume_magic_link(token_string):
     """Validate and atomically consume a magic link token (single-use).
 

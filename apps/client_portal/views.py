@@ -15,7 +15,7 @@ from apps.composer.services import annotate_channel_media
 from apps.members.models import WorkspaceMembership
 
 from .decorators import portal_auth_required
-from .services import consume_magic_link, create_portal_session, peek_magic_link
+from .services import consume_magic_link, create_portal_session, is_link_of_current_session, peek_magic_link
 
 
 def _portal_response(post_id, action, *, tone, title, body=""):
@@ -53,10 +53,14 @@ def magic_link_entry(request, token):
         if not is_valid:
             return redirect("client_portal:magic_link_expired")
         create_portal_session(request, user, workspace)
-        return redirect("client_portal:dashboard")
+        return redirect("client_portal:calendar")
 
     magic_token = peek_magic_link(token)
     if magic_token is None:
+        # The link is single-use, but clients go back to the email and tap it
+        # again. While the session it opened is alive, just take them in.
+        if is_link_of_current_session(request, token):
+            return redirect("client_portal:calendar")
         return redirect("client_portal:magic_link_expired")
     return render(
         request,
@@ -203,7 +207,7 @@ def portal_approve(request, post_id):
 
     if request.htmx:
         return _portal_response(
-            post.id, "approved", tone="success", title="Approved", body="Thanks — scheduled to publish."
+            post.id, "approved", tone="success", title="Approved", body="Thanks, we've let the team know."
         )
     return redirect("client_portal:approval_queue")
 

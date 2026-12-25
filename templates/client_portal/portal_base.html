@@ -11,6 +11,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'favicon/apple-touch-icon.png' %}">
     <link rel="manifest" href="{% static 'favicon/site.webmanifest' %}" crossorigin="use-credentials">
     <link rel="stylesheet" href="{% static 'css/dist/styles.css' %}">
+    <style nonce="{{ request.csp_nonce }}">[x-cloak] { display: none !important; }</style>
     {% block extra_head %}{% endblock %}
 </head>
 <body class="min-h-screen" style="background: var(--surface-1); font-family: var(--font-body); color: var(--text-primary);">
@@ -26,7 +27,7 @@
         <div class="max-w-5xl mx-auto px-4 sm:px-6">
             <div class="flex items-center justify-between h-14">
                 <!-- Left: Logo + workspace -->
-                <div class="flex items-center gap-3">
+                <a href="{% url 'client_portal:dashboard' %}" class="flex items-center gap-3 min-w-0">
                     {% if request.org and request.org.logo_url %}
                     <img src="{{ request.org.logo_url }}" alt="" class="h-7 w-auto">
                     {% else %}
@@ -35,15 +36,15 @@
                     </div>
                     {% endif %}
                     <span class="font-bold text-[0.9375rem] tracking-tight" style="color: var(--text-primary);">{{ workspace.name }}</span>
-                </div>
+                </a>
 
                 <!-- Right: Nav + logout -->
                 <div class="flex items-center gap-1">
                     <nav class="hidden sm:flex items-center gap-0.5 mr-3">
-                        <a href="{% url 'client_portal:dashboard' %}"
-                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'dashboard' %}text-white{% else %}hover:bg-black/[0.04]{% endif %}"
-                           {% if request.resolver_match.url_name == 'dashboard' %}style="background: var(--primary); color: white;"{% else %}style="color: var(--text-secondary);"{% endif %}>
-                            Home
+                        <a href="{% url 'client_portal:calendar' %}"
+                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name in 'calendar calendar_post' %}text-white{% else %}hover:bg-black/[0.04]{% endif %}"
+                           {% if request.resolver_match.url_name in 'calendar calendar_post' %}style="background: var(--primary); color: white;"{% else %}style="color: var(--text-secondary);"{% endif %}>
+                            Calendar
                         </a>
                         <a href="{% url 'client_portal:approval_queue' %}"
                            class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'approval_queue' %}text-white{% else %}hover:bg-black/[0.04]{% endif %}"
@@ -71,10 +72,10 @@
 
             <!-- Mobile nav -->
             <nav class="flex sm:hidden items-center gap-1 pb-2 -mx-1 overflow-x-auto">
-                <a href="{% url 'client_portal:dashboard' %}"
-                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'dashboard' %}text-white{% else %}hover:bg-black/[0.04]{% endif %}"
-                   {% if request.resolver_match.url_name == 'dashboard' %}style="background: var(--primary);"{% else %}style="color: var(--text-secondary);"{% endif %}>
-                    Home
+                <a href="{% url 'client_portal:calendar' %}"
+                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name in 'calendar calendar_post' %}text-white{% else %}hover:bg-black/[0.04]{% endif %}"
+                   {% if request.resolver_match.url_name in 'calendar calendar_post' %}style="background: var(--primary);"{% else %}style="color: var(--text-secondary);"{% endif %}>
+                    Calendar
                 </a>
                 <a href="{% url 'client_portal:approval_queue' %}"
                    class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'approval_queue' %}text-white{% else %}hover:bg-black/[0.04]{% endif %}"

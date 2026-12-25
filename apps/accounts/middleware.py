@@ -34,6 +34,9 @@ EXEMPT_PATH_PREFIXES = (
 )
 
 
+CLIENT_PORTAL_PATH_PREFIX = "/portal/"
+
+
 class TosAcceptanceMiddleware:
     """Redirect authenticated users to the ToS acceptance page if they haven't accepted yet."""
 
@@ -49,10 +52,19 @@ class TosAcceptanceMiddleware:
             and hasattr(request, "user")
             and request.user.is_authenticated
             and request.user.tos_accepted_at is None
+            and not self._is_client_portal_visit(request)
         ):
             return redirect(reverse("accounts:accept_terms"))
 
         return self.get_response(request)
+
+    @staticmethod
+    def _is_client_portal_visit(request):
+        """A client who came in through a magic link has no account to set up.
+
+        Limited to the portal's own pages: the rest of the app still asks.
+        """
+        return request.path.startswith(CLIENT_PORTAL_PATH_PREFIX) and bool(request.session.get("is_portal_session"))
 
 
 class AuthRateLimitMiddleware:

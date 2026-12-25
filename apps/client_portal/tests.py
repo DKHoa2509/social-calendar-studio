@@ -100,7 +100,7 @@ class MagicLinkEntryViewTests(MagicLinkTestBase):
         response = self.client.post(self._entry_url())
         self.assertRedirects(
             response,
-            reverse("client_portal:dashboard"),
+            reverse("client_portal:calendar"),
             fetch_redirect_response=False,
         )
         self.token.refresh_from_db()

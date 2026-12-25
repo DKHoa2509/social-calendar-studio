@@ -755,6 +755,37 @@ No developer app registration needed. Users connect by entering a personal **API
 
 Posts publish as DEV.to articles (title + Markdown body). The key can be revoked at any time from the same settings page.
 
+## Client Calendar: Load Posts from JSON
+
+Clients follow their magic link and land on a month calendar, where they approve posts or ask for changes. To fill it without connecting any social account, load a JSON list of posts:
+
+```bash
+python manage.py import_content_calendar calendar.json --workspace <workspace-id> --author you@example.com
+```
+
+```json
+[
+  {
+    "id": "spring-01",
+    "scheduled_at": "2027-03-01T10:00:00-06:00",
+    "category": "Downtown store",
+    "channels": ["Facebook", "Instagram"],
+    "format": "Reel",
+    "title": "Spring opening",
+    "caption": "Our doors reopen on Monday.",
+    "images": ["cover.jpg"],
+    "video": "opening.mp4",
+    "state": "ready"
+  }
+]
+```
+
+- `state` is `planned` (topic only), `ready` (waiting for the client), `past` (date passed, no link yet) or `published`. Add `"links": {"Facebook": "https://..."}` once a post is live to show its link.
+- File paths are relative to the JSON file. With a `video`, the first image is its cover.
+- Run it again whenever the file changes: posts are matched by `id`, and a client's decision is kept unless the caption or media changed.
+- The import never schedules or publishes anything.
+- `--map scheduled_at=when` reads a field from another key, and `--check` validates the file without importing it.
+
 ## Inbox: Backfill Historical Messages
 
 See the [Supported Platforms](#supported-platforms) matrix above for per-platform inbox capabilities.

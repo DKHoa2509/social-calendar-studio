@@ -70,8 +70,12 @@ def create_asset(
     title: str = "",
     tags: list[str] | None = None,
     source: str = "",
+    asset_id=None,
 ):
     """Create a new media asset from an uploaded file.
+
+    ``asset_id`` fixes the new row's primary key, for imports that must find the
+    same asset again on the next run.
 
     The stored mime_type is taken from a magic-byte sniff, NOT from the
     client-supplied Content-Type header — defends against attackers uploading
@@ -108,6 +112,7 @@ def create_asset(
     uploaded_file.name = storage_filename(display_name, sniffed_mime)
 
     asset = MediaAsset(
+        **({"id": asset_id} if asset_id else {}),
         organization=organization,
         workspace=workspace,
         folder=folder,
