@@ -598,11 +598,13 @@ def _get_tab_context(request, workspace, tab: str) -> dict:
     comments_by_post = defaultdict(list)
     for comment in comment_qs:
         comments_by_post[comment.post_id].append(comment)
+    # Mirrors apps.approvals.services: the internal review is not the client's.
+    actionable_statuses = ("pending_client",) if is_client else ("pending_review", "pending_client")
     for post in posts:
         post.visible_comments = comments_by_post.get(post.id, [])
         # Actionability follows the child platforms, not the aggregate Post.status
         # (a lower-ranked sibling like draft must not mask a pending child).
-        post.is_actionable = any(pp.status in ("pending_review", "pending_client") for pp in post.platform_posts.all())
+        post.is_actionable = any(pp.status in actionable_statuses for pp in post.platform_posts.all())
     # Reviewers approve the media each channel publishes, not only the post's attachments.
     from apps.composer.services import annotate_channel_media
 
@@ -634,6 +636,7 @@ def _get_tab_context(request, workspace, tab: str) -> dict:
         "posts": posts,
         "status_filter": status_filter,
         "can_approve": can_approve,
+        "can_resume": can_approve and not is_client,
         "approval_filter_qs": filter_qs,
         "all_count": counts["all"],
         "pending_review_count": counts["pending_review"],
@@ -655,6 +658,8 @@ def calendar_view(request, workspace_id):
     ).exists()
     default_mode = "calendar" if has_connected_accounts else "list"
     mode = request.GET.get("mode", default_mode)
+    if mode not in ("calendar", "list"):
+        mode = default_mode
     active_tab = request.GET.get("tab", "queue")
     view_type = request.GET.get("view", "month")
     target_date = _parse_date(request.GET.get("date"))

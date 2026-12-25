@@ -17,10 +17,10 @@ django-htmx>=1.19,<2.0
 
 # Storage
 django-storages[s3]>=1.14,<2.0
-Pillow>=10.4,<11.0
+Pillow>=13.0,<14.0
 # HEIF/HEIC decoding for Pillow — the format an iPhone shoots by default, and
-# one Pillow cannot read on its own. Capped below 1.0, which requires Pillow 11.
-pillow-heif>=0.18,<1.0
+# one Pillow cannot read on its own.
+pillow-heif>=1.3,<2.0
 
 # Security
 django-csp>=3.8,<4.0

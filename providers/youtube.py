@@ -360,7 +360,7 @@ class YouTubeProvider(SocialProvider):
             video_path = content.media_files[0]
             video_size = os.path.getsize(video_path)
 
-            with open(video_path, "rb") as video:
+            with open(video_path, "rb") as video, self._final_submission(video, video_size):
                 upload_resp = self._request(
                     "PUT",
                     upload_uri,
@@ -371,7 +371,7 @@ class YouTubeProvider(SocialProvider):
                     data=video,
                     timeout=300.0,
                 )
-            upload_body = upload_resp.json()
+                upload_body = upload_resp.json()
             video_id = upload_body.get("id", "")
 
             # Step 3 (optional): upload custom thumbnail

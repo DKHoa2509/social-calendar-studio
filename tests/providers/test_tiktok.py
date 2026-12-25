@@ -529,10 +529,10 @@ class TestPublishPost:
     @patch.object(TikTokProvider, "_request")
     def test_init_unknown_error_stays_retryable(self, mock_request):
         original = APIError(
-            "TikTok API error 500",
+            "TikTok API error 400",
             platform="TikTok",
-            status_code=500,
-            raw_response={"error": {"code": "internal_error"}},
+            status_code=400,
+            raw_response={"error": {"code": "some_new_code"}},
         )
         mock_request.side_effect = [
             _creator_info_response(["PUBLIC_TO_EVERYONE"]),

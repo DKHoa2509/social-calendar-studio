@@ -276,13 +276,14 @@ class GoogleBusinessProvider(SocialProvider):
         if topic_type == "OFFER" and content.extra.get("offer"):
             body["offer"] = content.extra["offer"]
 
-        resp = self._request(
-            "POST",
-            f"{POSTS_API}/{location_id}/localPosts",
-            access_token=access_token,
-            json=body,
-        )
-        data = resp.json()
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{POSTS_API}/{location_id}/localPosts",
+                access_token=access_token,
+                json=body,
+            )
+            data = resp.json()
 
         post_name = data.get("name", "")
         return PublishResult(

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode, urlparse
 
 from .base import SocialProvider
-from .exceptions import APIError, OAuthError, ProviderError, PublishError
+from .exceptions import APIError, OAuthError, ProviderError, PublishError, PublishOutcomeUnknownError
 from .meta_accounts import fetch_me_accounts, page_can_publish
 from .meta_comments import parse_graph_time
 from .meta_insights import fetch_insights_safe, parse_insights_response
@@ -322,14 +322,15 @@ class FacebookProvider(SocialProvider):
         payload: dict = {"message": content.text}
         if content.link_url:
             payload["link"] = content.link_url
-        resp = self._request(
-            "POST",
-            f"{BASE_URL}/{page_id}/feed",
-            access_token=access_token,
-            json=payload,
-        )
-        data = resp.json()
-        post_id = self._stored_post_id(data["id"])
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{BASE_URL}/{page_id}/feed",
+                access_token=access_token,
+                json=payload,
+            )
+            data = resp.json()
+            post_id = self._stored_post_id(data["id"])
         return PublishResult(
             platform_post_id=post_id,
             url=f"https://www.facebook.com/{data['id']}",
@@ -343,14 +344,15 @@ class FacebookProvider(SocialProvider):
         payload: dict = {"url": content.media_urls[0]}
         if content.text:
             payload["message"] = content.text
-        resp = self._request(
-            "POST",
-            f"{BASE_URL}/{page_id}/photos",
-            access_token=access_token,
-            json=payload,
-        )
-        data = resp.json()
-        graph_post_id = data.get("post_id", data["id"])
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{BASE_URL}/{page_id}/photos",
+                access_token=access_token,
+                json=payload,
+            )
+            data = resp.json()
+            graph_post_id = data.get("post_id", data["id"])
         post_id = self._stored_post_id(graph_post_id)
         return PublishResult(
             platform_post_id=post_id,
@@ -400,19 +402,23 @@ class FacebookProvider(SocialProvider):
             if content.text:
                 payload["message"] = content.text
 
-            data = self._request(
-                "POST",
-                f"{BASE_URL}/{page_id}/feed",
-                access_token=access_token,
-                json=payload,
-            ).json()
-            graph_post_id = data.get("id")
-            if not graph_post_id:
-                raise PublishError(
-                    "Failed to publish Facebook multi-photo post",
-                    platform=self.platform_name,
-                    raw_response=data,
-                )
+            with self._final_submission():
+                data = self._request(
+                    "POST",
+                    f"{BASE_URL}/{page_id}/feed",
+                    access_token=access_token,
+                    json=payload,
+                ).json()
+                graph_post_id = data.get("id")
+                if not graph_post_id:
+                    raise PublishError(
+                        "Failed to publish Facebook multi-photo post",
+                        platform=self.platform_name,
+                        raw_response=data,
+                    )
+        except PublishOutcomeUnknownError:
+            # The post may be live with these photos attached; keep them.
+            raise
         except Exception:
             # Best-effort: remove any photos already staged as unpublished so a
             # partial failure (or a retry by the publisher) doesn't accumulate
@@ -441,14 +447,15 @@ class FacebookProvider(SocialProvider):
         payload: dict = {"file_url": content.media_urls[0]}
         if content.text:
             payload["description"] = content.text
-        resp = self._request(
-            "POST",
-            f"{BASE_URL}/{page_id}/videos",
-            access_token=access_token,
-            json=payload,
-        )
-        data = resp.json()
-        video_id = data["id"]
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{BASE_URL}/{page_id}/videos",
+                access_token=access_token,
+                json=payload,
+            )
+            data = resp.json()
+            video_id = data["id"]
         # Resolve the feed post id + permalink so analytics target the page post
         # and the stored URL is shareable. Best-effort: video processing is async,
         # so post_id may not be ready yet — fall back to the bare video id.
@@ -541,12 +548,13 @@ class FacebookProvider(SocialProvider):
         # No "title": content.title is the composer's internal organizing label,
         # not copy written for Facebook, and _publish_video omits it for the
         # same reason. A Reel's caption is its description.
-        finish_data = self._request(
-            "POST",
-            f"{BASE_URL}/{page_id}/video_reels",
-            access_token=access_token,
-            data=finish_payload,
-        ).json()
+        with self._final_submission():
+            finish_data = self._request(
+                "POST",
+                f"{BASE_URL}/{page_id}/video_reels",
+                access_token=access_token,
+                data=finish_payload,
+            ).json()
         self._raise_for_reel_phase(finish_data, "publish the Reel")
 
         # Publishing already succeeded. Metadata is best-effort so a delayed

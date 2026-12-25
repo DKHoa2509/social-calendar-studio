@@ -300,13 +300,14 @@ class ThreadsProvider(SocialProvider):
             self._wait_for_container(access_token, creation_id)
 
         # Step 2: Publish the container
-        publish_resp = self._request(
-            "POST",
-            f"{API_BASE}/{user_id}/threads_publish",
-            access_token=access_token,
-            data={"creation_id": creation_id},
-        )
-        publish_body = publish_resp.json()
+        with self._final_submission():
+            publish_resp = self._request(
+                "POST",
+                f"{API_BASE}/{user_id}/threads_publish",
+                access_token=access_token,
+                data={"creation_id": creation_id},
+            )
+            publish_body = publish_resp.json()
         thread_id = publish_body.get("id", "")
         return PublishResult(
             platform_post_id=thread_id,
@@ -411,13 +412,14 @@ class ThreadsProvider(SocialProvider):
         self._wait_for_container(access_token, creation_id)
 
         # Step 3: Publish
-        publish_resp = self._request(
-            "POST",
-            f"{API_BASE}/{user_id}/threads_publish",
-            access_token=access_token,
-            data={"creation_id": creation_id},
-        )
-        publish_body = publish_resp.json()
+        with self._final_submission():
+            publish_resp = self._request(
+                "POST",
+                f"{API_BASE}/{user_id}/threads_publish",
+                access_token=access_token,
+                data={"creation_id": creation_id},
+            )
+            publish_body = publish_resp.json()
         thread_id = publish_body.get("id", "")
         return PublishResult(
             platform_post_id=thread_id,

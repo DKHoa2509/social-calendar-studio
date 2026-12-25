@@ -250,17 +250,18 @@ class BlueskyProvider(SocialProvider):
         if embed:
             record["embed"] = embed
 
-        resp = self._request(
-            "POST",
-            f"{self.pds_url}/xrpc/com.atproto.repo.createRecord",
-            access_token=access_token,
-            json={
-                "repo": did,
-                "collection": "app.bsky.feed.post",
-                "record": record,
-            },
-        )
-        data = resp.json()
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{self.pds_url}/xrpc/com.atproto.repo.createRecord",
+                access_token=access_token,
+                json={
+                    "repo": did,
+                    "collection": "app.bsky.feed.post",
+                    "record": record,
+                },
+            )
+            data = resp.json()
 
         # Build the web URL from the handle and rkey
         uri = data.get("uri", "")

@@ -50,7 +50,7 @@ from apps.social_accounts.error_messages import (
     is_credential_rejection,
 )
 from providers import VIDEO_POST_TYPES, get_provider
-from providers.exceptions import ProviderError, PublishError, RateLimitError
+from providers.exceptions import ProviderError, PublishError, PublishOutcomeUnknownError, RateLimitError
 from providers.types import PostType, PublishContent, PublishState
 
 from .models import PublishLog, RateLimitState
@@ -611,6 +611,15 @@ class PublishEngine:
         start_time = time.monotonic()
         account = platform_post.social_account
 
+        # Last line of defence for the tenant boundary: whatever wrote this
+        # row, a post only ever goes out through its own workspace's accounts.
+        if account.workspace_id != platform_post.post.workspace_id:
+            error_msg = "The connected account belongs to another workspace."
+            self._fail_permanently(
+                platform_post, error_msg, user_message=PUBLISH_GENERIC_MESSAGE, reason="workspace mismatch"
+            )
+            return {"success": False, "error": error_msg}
+
         # Check rate limits
         rate_state = RateLimitState.objects.filter(
             social_account=account,
@@ -624,9 +633,16 @@ class PublishEngine:
             self._schedule_retry(platform_post, error_msg, user_message=PUBLISH_RATE_LIMIT_MESSAGE)
             return {"success": False, "error": error_msg}
 
+        # What the platform and the database already know, so that a failure in
+        # our own bookkeeping is never mistaken for a failure to publish.
+        accepted = recorded = False
+        # Taken before a success resets the counter, or every success would log
+        # as attempt 1 and the retry history would vanish.
+        attempt_number = platform_post.retry_count + 1
         try:
             # Get the provider for this platform
             result = self._dispatch_to_provider(platform_post, media_cache=media_cache)
+            accepted = bool(result["success"])
 
             duration_ms = int((time.monotonic() - start_time) * 1000)
 
@@ -647,9 +663,6 @@ class PublishEngine:
                         **(platform_post.platform_extra or {}),
                         PUBLISHED_POST_TYPE_KEY: result["post_type"],
                     }
-                # Captured before the reset below, or every success would log
-                # as attempt 1 and the retry history would vanish.
-                attempt_number = platform_post.retry_count + 1
                 # A successful retry must not leave a stale backoff behind, or
                 # the next schedule of this row would be gated on a past failure.
                 platform_post.retry_count = 0
@@ -674,6 +687,7 @@ class PublishEngine:
                     platform_post.status = PlatformPost.Status.PUBLISHED
                     platform_post.published_at = timezone.now()
                 platform_post.save()
+                recorded = True
 
                 if not result.get("async_publish"):
                     # A published post leaves the queue: drop the QueueEntry that
@@ -718,15 +732,31 @@ class PublishEngine:
                 return result
 
         except Exception as e:
+            if recorded:
+                # Published and saved; only the log or rate-limit write failed.
+                logger.exception("Bookkeeping failed after publishing PlatformPost %s", platform_post.id)
+                return result
+
             duration_ms = int((time.monotonic() - start_time) * 1000)
             error_msg = str(e)
 
+            if accepted or isinstance(e, PublishOutcomeUnknownError):
+                # The post is, or may be, live. Settle it first: a retry could
+                # publish it twice, which no log row is worth risking.
+                handle_kept = accepted and self._keep_handle(platform_post, result.get("platform_post_id", ""))
+                # An asynchronous publish with its handle stays in
+                # ``publishing``: the confirmation sweep gets the real answer.
+                if not (handle_kept and result.get("async_publish")):
+                    self._give_up_unconfirmed(platform_post, error_msg)
+
             PublishLog.objects.create(
                 platform_post=platform_post,
-                attempt_number=platform_post.retry_count + 1,
+                attempt_number=attempt_number,
                 error_message=error_msg,
                 duration_ms=duration_ms,
             )
+            if accepted or isinstance(e, PublishOutcomeUnknownError):
+                return {"success": False, "error": error_msg}
 
             user_message = friendly_publish_error(e)
             if getattr(e, "retryable", True) and not _refused_a_live_token(platform_post.social_account, e):
@@ -739,6 +769,24 @@ class PublishEngine:
             else:
                 self._fail_permanently(platform_post, error_msg, user_message=user_message)
             return {"success": False, "error": error_msg}
+
+    @staticmethod
+    def _keep_handle(platform_post, handle) -> bool:
+        """Store only the platform's id for an accepted post whose full save failed.
+
+        Best-effort: False when there is no handle or this write fails as well.
+        """
+        if not handle:
+            return False
+        try:
+            return bool(
+                PlatformPost.objects.filter(pk=platform_post.pk).update(
+                    platform_post_id=handle, updated_at=timezone.now()
+                )
+            )
+        except Exception:
+            logger.exception("Could not store handle %s for PlatformPost %s", handle, platform_post.id)
+            return False
 
     @staticmethod
     def _drop_queue_entry(platform_post):

@@ -1813,6 +1813,19 @@ def autosave(request, workspace_id, post_id=None):
     orig_content = None
     if post_id:
         post = get_object_or_404(Post, id=post_id, workspace=workspace)
+    else:
+        # Check if a previous autosave already created a draft for this session
+        # by looking for the post_id passed from the client
+        client_post_id = request.POST.get("_autosave_post_id", "").strip()
+        post = None
+        if _is_valid_uuid(client_post_id):
+            post = Post.objects.filter(id=client_post_id, workspace=workspace).first()
+        if post is None:
+            post = Post(workspace=workspace, author=request.user)
+            is_new = True
+
+    # However the existing post was named, the same rules apply to it.
+    if not is_new:
         # Enforce edit permissions on existing posts
         membership = request.workspace_membership
         perms = membership.effective_permissions if membership else {}
@@ -1825,19 +1838,6 @@ def autosave(request, workspace_id, post_id=None):
         if _is_readonly_write(request, post):
             return HttpResponse('<span class="text-xs text-gray-400">Read-only — not saved</span>')
         orig_content = _base_content_snapshot(post)
-    else:
-        # Check if a previous autosave already created a draft for this session
-        # by looking for the post_id passed from the client
-        client_post_id = request.POST.get("_autosave_post_id", "").strip()
-        if client_post_id:
-            try:
-                post = Post.objects.get(id=client_post_id, workspace=workspace)
-            except Post.DoesNotExist:
-                post = Post(workspace=workspace, author=request.user)
-                is_new = True
-        else:
-            post = Post(workspace=workspace, author=request.user)
-            is_new = True
 
     post.title = request.POST.get("title", "")
     post.caption = request.POST.get("caption", "")
@@ -1871,9 +1871,12 @@ def autosave(request, workspace_id, post_id=None):
     selected_ids = _parse_selected_account_ids(request.POST.get("selected_accounts", ""))
     _remove_deselected_platform_posts(request, post, selected_ids)
     for acc_id in selected_ids:
+        account = SocialAccount.objects.filter(id=acc_id, workspace=workspace).first()
+        if account is None:
+            continue
         pp, _created = PlatformPost.objects.get_or_create(
             post=post,
-            social_account_id=acc_id,
+            social_account=account,
         )
         # A draft's own media is kept like its text, through the same panel
         # marker as the full save. Rows further along wait for that save, which

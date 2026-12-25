@@ -8,6 +8,7 @@ import re
 from django.db.models import Prefetch
 from django.utils import timezone
 
+from apps.media_library.validators import image_upload_name
 from apps.members.models import WorkspaceMembership
 from apps.notifications.engine import notify
 from apps.notifications.models import EventType
@@ -35,6 +36,13 @@ def create_comment(post, author, body, visibility, parent_id=None, attachment=No
     """
     if attachment and attachment.size > MAX_ATTACHMENT_SIZE:
         raise ValueError("Attachment exceeds 5MB limit.")
+    if attachment:
+        # Judged by its bytes and stored under the matching extension;
+        # objects.create() below never runs the ImageField's own validators.
+        safe_name = image_upload_name(attachment)
+        if safe_name is None:
+            raise ValueError("Attachment must be a JPEG, PNG, WebP, or GIF image.")
+        attachment.name = safe_name
 
     parent_comment = None
     if parent_id:

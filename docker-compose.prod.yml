@@ -6,7 +6,6 @@ services:
       - .env
     environment:
       - DJANGO_SETTINGS_MODULE=config.settings.production
-      - DATABASE_URL=postgres://postgres:postgres@postgres:5432/brightbean
     depends_on:
       postgres:
         condition: service_healthy
@@ -33,6 +32,10 @@ services:
     restart: unless-stopped
 
   postgres:
+    environment:
+      # Must match the password in DATABASE_URL. Only read when the volume is
+      # first created; see README, "Changing the database password".
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env to the password used in DATABASE_URL}
     restart: unless-stopped
 
   caddy:

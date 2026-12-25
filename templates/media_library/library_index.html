@@ -330,7 +330,7 @@ function mediaLibrary() {
     uploadQueue: [],
     detailOpen: false,
     showNewFolder: false,
-    currentFolder: '{{ current_folder|default:"" }}',
+    currentFolder: '{{ current_folder|default:""|escapejs }}',
 
     handleFiles(files) {
       if (!files || files.length === 0) return;

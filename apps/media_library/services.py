@@ -421,9 +421,10 @@ def open_image(file_path_or_file, *, draft_size=None, enforce_limit=True):
     ``draft`` itself; the second call is a documented no-op, guarded by
     ``if self.decoderconfig: return None``.)
 
-    ``draft`` is defined on JpegImageFile only and documented as a no-op
-    elsewhere, so PNG/WebP/GIF fall through to a full-size check — which is
-    right, because those genuinely do decode full-size.
+    Only JPEG is drafted (MPO is a JPEG carrying extra pictures, common on
+    phones). PNG/WebP/GIF decode full-size, so they get a
+    full-size check, and pillow-heif's ``draft`` swaps in an embedded thumbnail:
+    the guard would then pass a HEIF that the later full-size transcode refuses.
 
     ``enforce_limit=False`` opens without the ceiling, for callers that only
     read header attributes. ``Image.open`` decodes nothing, so reading
@@ -455,7 +456,7 @@ def open_image(file_path_or_file, *, draft_size=None, enforce_limit=True):
         raise ImageTooLargeError(str(exc)) from exc
 
     with opened as img:
-        if draft_size is not None:
+        if draft_size is not None and img.format in ("JPEG", "MPO"):
             img.draft("RGB", (draft_size[0] * 2, draft_size[1] * 2))
         pixels = img.width * img.height
         if enforce_limit and pixels > max_pixels:

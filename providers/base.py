@@ -5,13 +5,14 @@ from __future__ import annotations
 import logging
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import IO
 
 import httpx
 
-from .exceptions import APIError, ProviderError, PublishError, RateLimitError
+from .exceptions import APIError, ProviderError, PublishError, PublishOutcomeUnknownError, RateLimitError
 from .types import (
     AccountMetrics,
     AccountProfile,
@@ -37,6 +38,28 @@ REQUEST_TIMEOUT = 30.0
 # Shown to the user as-is (a PublishError message passes through). Retryable,
 # so it must not promise anything that stops being true once retries run out.
 INTERRUPTED_WAIT_MESSAGE = "Publishing was interrupted by a restart while the platform was still processing the media."
+
+# Transport failures that happen before the platform has the whole request, so
+# nothing can have been created and sending it again is safe. (httpcore hides a
+# broken upload behind a later read error; ``_final_submission`` spots those by
+# how much of the file was read.)
+_NEVER_DELIVERED = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.WriteError, httpx.WriteTimeout)
+
+
+def _certainly_not_published(exc: Exception) -> bool:
+    """Whether a failed final request left nothing behind on the platform.
+
+    True for a refusal (4xx, throttle, or an error the provider already called
+    permanent) and for a request that was never delivered. A timeout, a dropped
+    connection, a 408 or 5xx (a gateway can answer those after the platform
+    took the request) or an unreadable success leaves it open.
+    """
+    if isinstance(exc, (RateLimitError, *_NEVER_DELIVERED)):
+        return True
+    if not isinstance(exc, ProviderError):
+        return False
+    status = getattr(exc, "status_code", None)
+    return (status < 500 and status != 408) if status is not None else not exc.retryable
 
 
 class SocialProvider(ABC):
@@ -419,6 +442,29 @@ class SocialProvider(ABC):
 
         return response
 
+    @contextmanager
+    def _final_submission(self, upload: IO[bytes] | None = None, size: int = 0) -> Iterator[None]:
+        """Wrap the request that makes a post live, and the reading of its answer.
+
+        Only that request: a failure in an earlier step (creating a container,
+        uploading media, waiting for processing) publishes nothing and has to
+        stay retryable. Once this one is sent, losing the answer means the post
+        may be live, and a retry could publish it twice.
+
+        When the request streams a file, pass it as ``upload`` with its
+        ``size``: a file that was not read to the end never fully arrived.
+        """
+        try:
+            yield
+        except Exception as exc:
+            if _certainly_not_published(exc) or (upload is not None and upload.tell() < size):
+                raise
+            raise PublishOutcomeUnknownError(
+                f"{self.platform_name} may have published this post, but its answer was lost: {exc}",
+                platform=self.platform_name,
+                raw_response=getattr(exc, "raw_response", None),
+            ) from exc
+
     def _poll_until(
         self,
         check: Callable[[], bool],
@@ -467,7 +513,9 @@ class SocialProvider(ABC):
             logger.error("%s API request was rate limited (HTTP 429)", self.platform_name)
             return RateLimitError(
                 f"Rate limit exceeded for {self.platform_name}: {response.text[:500]}",
-                retry_after=int(retry_after) if retry_after else None,
+                # The header may also be an HTTP date, which must not turn a
+                # clear refusal into a ValueError.
+                retry_after=int(retry_after) if retry_after and retry_after.isdecimal() else None,
                 platform=self.platform_name,
                 raw_response=self._safe_json(response),
             )

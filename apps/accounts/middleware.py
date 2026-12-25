@@ -11,6 +11,7 @@ AUTH_RATE_LIMITED_PATHS = (
     "/accounts/signup/",
     "/accounts/password/reset/",
     "/accounts/password/reset/key/",
+    "/admin/login/",
 )
 
 # Rate limit: 10 POST requests per minute per IP for auth endpoints

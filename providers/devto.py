@@ -142,23 +142,24 @@ class DevtoProvider(SocialProvider):
         if main_image:
             article["main_image"] = main_image
 
-        resp = self._request(
-            "POST",
-            f"{API_BASE}/articles",
-            headers=self._auth_headers(access_token),
-            json={"article": article},
-        )
-        data = resp.json()
-        article_id = data.get("id")
-        if not article_id:
-            raise PublishError(
-                # The body goes in raw_response, not the message: publish_error
-                # is rendered to users, and a ProviderError message is the one
-                # thing the sanitizer passes through verbatim.
-                "DEV.to accepted the request but returned no article id",
-                platform=self.platform_name,
-                raw_response=data,
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/articles",
+                headers=self._auth_headers(access_token),
+                json={"article": article},
             )
+            data = resp.json()
+            article_id = data.get("id")
+            if not article_id:
+                raise PublishError(
+                    # The body goes in raw_response, not the message: publish_error
+                    # is rendered to users, and a ProviderError message is the one
+                    # thing the sanitizer passes through verbatim.
+                    "DEV.to accepted the request but returned no article id",
+                    platform=self.platform_name,
+                    raw_response=data,
+                )
         return PublishResult(
             platform_post_id=str(article_id),
             url=data.get("url"),

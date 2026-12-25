@@ -229,13 +229,14 @@ class PinterestProvider(SocialProvider):
                 retryable=False,
             )
 
-        resp = self._request(
-            "POST",
-            f"{API_BASE}/pins",
-            access_token=access_token,
-            json=payload,
-        )
-        body = resp.json()
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/pins",
+                access_token=access_token,
+                json=payload,
+            )
+            body = resp.json()
         pin_id = body.get("id", "")
         return PublishResult(
             platform_post_id=pin_id,
@@ -282,13 +283,14 @@ class PinterestProvider(SocialProvider):
             "source_type": "video_id",
             "media_id": media_id,
         }
-        resp = self._request(
-            "POST",
-            f"{API_BASE}/pins",
-            access_token=access_token,
-            json=payload,
-        )
-        body = resp.json()
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/pins",
+                access_token=access_token,
+                json=payload,
+            )
+            body = resp.json()
         pin_id = body.get("id", "")
         return PublishResult(
             platform_post_id=pin_id,

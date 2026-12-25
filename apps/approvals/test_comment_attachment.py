@@ -12,6 +12,7 @@ import shutil
 import tempfile
 
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -120,3 +121,48 @@ class CommentAttachmentAccessTests(TestCase):
         )
 
         self.assertEqual(self.client.get(url).status_code, 404)
+
+    def _attach(self, name, data):
+        self.comment.attachment.save(name, ContentFile(data))
+
+    def _post_comment(self, upload):
+        self.client.force_login(self.member)
+        url = reverse("approvals:add_comment", kwargs={"workspace_id": self.workspace.id, "post_id": self.post.id})
+        return self.client.post(url, {"body": "see file", "attachment": upload})
+
+    def test_an_upload_that_is_not_an_image_is_refused(self):
+        upload = SimpleUploadedFile("note.png", b"<script>alert(1)</script>", content_type="image/png")
+
+        response = self._post_comment(upload)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(PostComment.objects.filter(body="see file").count(), 0)
+
+    def test_an_image_is_stored_under_the_extension_its_bytes_justify(self):
+        upload = SimpleUploadedFile("note.html", b"GIF89a<script>alert(1)</script>", content_type="text/html")
+
+        response = self._post_comment(upload)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(PostComment.objects.get(body="see file").attachment.name.endswith(".gif"))
+
+    def test_a_stored_page_is_downloaded_not_rendered(self):
+        """Covers files stored before uploads were checked."""
+        self._attach("old.html", b"<script>alert(1)</script>")
+        self.client.force_login(self.member)
+
+        response = self.client.get(self._url())
+
+        self.assertEqual(response["Content-Type"], "application/octet-stream")
+        self.assertIn("attachment", response["Content-Disposition"])
+        self.assertIn("sandbox", response["Content-Security-Policy"])
+
+    def test_an_image_is_served_inline_as_what_it_is(self):
+        self._attach("old.html", b"\x89PNG\r\n\x1a\n<script>alert(1)</script>")
+        self.client.force_login(self.member)
+
+        response = self.client.get(self._url())
+
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertNotIn("attachment", response.get("Content-Disposition", ""))
+        self.assertEqual(b"".join(response.streaming_content)[:4], b"\x89PNG")

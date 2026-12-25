@@ -1135,7 +1135,7 @@ function kanbanBoard() {
     };
 
     return {
-        activeTab: '{{ tab }}',
+        activeTab: '{{ tab|escapejs }}',
         activeTag: '{{ active_tag|default_if_none:""|escapejs }}',
         showCreateModal: false,
         showExploreModal: false,
@@ -1172,7 +1172,7 @@ function kanbanBoard() {
         _columnDragAllowed: false,
 
         // Column ID-to-label map for the dropdown
-        _columnMap: { {% for col in columns %}'{{ col.id }}': '{{ col.label }}'{% if not forloop.last %}, {% endif %}{% endfor %} },
+        _columnMap: { {% for col in columns %}'{{ col.id }}': '{{ col.label|escapejs }}'{% if not forloop.last %}, {% endif %}{% endfor %} },
         _defaultGroupId: '{% if columns %}{{ columns.0.id }}{% endif %}',
 
         // Template data for detail modal

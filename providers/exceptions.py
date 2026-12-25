@@ -161,3 +161,15 @@ class WebhookChannelError(APIError):
     def __init__(self, message: str, *, needs_reconnect: bool = False, **kwargs):
         self.needs_reconnect = needs_reconnect
         super().__init__(message, **kwargs)
+
+
+class PublishOutcomeUnknownError(PublishError):
+    """The request that makes a post live was sent, and its outcome was lost.
+
+    The post may already be live, so the publish engine must never send it
+    again. Raised by ``SocialProvider._final_submission``.
+    """
+
+    def __init__(self, message: str, **kwargs):
+        kwargs["retryable"] = False
+        super().__init__(message, **kwargs)

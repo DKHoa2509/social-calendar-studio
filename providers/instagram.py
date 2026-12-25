@@ -461,13 +461,14 @@ class InstagramProvider(SocialProvider):
         )
 
     def _publish_container(self, access_token: str, ig_user_id: str, container_id: str) -> PublishResult:
-        resp = self._request(
-            "POST",
-            f"{BASE_URL}/{ig_user_id}/media_publish",
-            access_token=access_token,
-            json={"creation_id": container_id},
-        )
-        data = resp.json()
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{BASE_URL}/{ig_user_id}/media_publish",
+                access_token=access_token,
+                json={"creation_id": container_id},
+            )
+            data = resp.json()
         media_id = data.get("id", "")
         return PublishResult(
             platform_post_id=media_id,

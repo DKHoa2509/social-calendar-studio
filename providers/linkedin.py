@@ -297,13 +297,14 @@ class LinkedInProvider(SocialProvider):
                 }
             }
 
-        resp = self._request(
-            "POST",
-            f"{API_BASE}/rest/posts",
-            access_token=access_token,
-            headers=LINKEDIN_HEADERS,
-            json=body,
-        )
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/rest/posts",
+                access_token=access_token,
+                headers=LINKEDIN_HEADERS,
+                json=body,
+            )
         post_urn = resp.headers.get("x-restli-id", "")
         return PublishResult(
             platform_post_id=post_urn,
@@ -348,13 +349,14 @@ class LinkedInProvider(SocialProvider):
             }
         }
 
-        resp = self._request(
-            "POST",
-            f"{API_BASE}/rest/posts",
-            access_token=access_token,
-            headers=LINKEDIN_HEADERS,
-            json=body,
-        )
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/rest/posts",
+                access_token=access_token,
+                headers=LINKEDIN_HEADERS,
+                json=body,
+            )
         post_urn = resp.headers.get("x-restli-id", "")
         return PublishResult(
             platform_post_id=post_urn,
@@ -449,13 +451,14 @@ class LinkedInProvider(SocialProvider):
             }
         }
 
-        resp = self._request(
-            "POST",
-            f"{API_BASE}/rest/posts",
-            access_token=access_token,
-            headers=LINKEDIN_HEADERS,
-            json=body,
-        )
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/rest/posts",
+                access_token=access_token,
+                headers=LINKEDIN_HEADERS,
+                json=body,
+            )
         post_urn = resp.headers.get("x-restli-id", "")
         return PublishResult(
             platform_post_id=post_urn,
@@ -472,13 +475,14 @@ class LinkedInProvider(SocialProvider):
                 "description": content.description or "",
             }
         }
-        resp = self._request(
-            "POST",
-            f"{API_BASE}/rest/posts",
-            access_token=access_token,
-            headers=LINKEDIN_HEADERS,
-            json=body,
-        )
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/rest/posts",
+                access_token=access_token,
+                headers=LINKEDIN_HEADERS,
+                json=body,
+            )
         post_urn = resp.headers.get("x-restli-id", "")
         return PublishResult(
             platform_post_id=post_urn,
@@ -508,13 +512,14 @@ class LinkedInProvider(SocialProvider):
                 },
             }
         }
-        resp = self._request(
-            "POST",
-            f"{API_BASE}/rest/posts",
-            access_token=access_token,
-            headers=LINKEDIN_HEADERS,
-            json=body,
-        )
+        with self._final_submission():
+            resp = self._request(
+                "POST",
+                f"{API_BASE}/rest/posts",
+                access_token=access_token,
+                headers=LINKEDIN_HEADERS,
+                json=body,
+            )
         post_urn = resp.headers.get("x-restli-id", "")
         return PublishResult(
             platform_post_id=post_urn,

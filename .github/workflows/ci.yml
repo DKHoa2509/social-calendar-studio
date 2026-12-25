@@ -134,6 +134,28 @@ jobs:
         with:
           persist-credentials: false
 
+      # The database must never be published on the network, and production must
+      # not start on a default password. Runs on a copy so the .env it needs
+      # stays out of the build context.
+      - name: Compose exposure and credentials
+        run: |
+          mkdir "$RUNNER_TEMP/compose"
+          cp docker-compose*.yml "$RUNNER_TEMP/compose/"
+          cp .env.example "$RUNNER_TEMP/compose/.env"
+          cd "$RUNNER_TEMP/compose"
+          prod="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+          if $prod config --quiet; then
+            echo "::error::Production compose starts without POSTGRES_PASSWORD"
+            exit 1
+          fi
+          export POSTGRES_PASSWORD=ci-only
+          $prod config --format json | jq -e '
+            [.services | to_entries[] | select(.value.ports) | .key] == ["caddy"]'
+          docker compose config --format json | jq -e '
+            ([.services[].ports // [] | .[] | .host_ip] | unique) == ["127.0.0.1"] and
+            ([.services[].environment.DATABASE_URL // empty] | unique)
+              == ["postgres://postgres:ci-only@postgres:5432/brightbean"]'
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
 

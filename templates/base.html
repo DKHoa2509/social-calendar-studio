@@ -1185,7 +1185,7 @@
                 _mediaDragOver: false,
                 allTags: [{% for tag in sidebar_idea_tags %}'{{ tag|escapejs }}'{% if not forloop.last %},{% endif %}{% endfor %}],
 
-                _columnMap: { {% for col in sidebar_idea_columns %}'{{ col.id }}': '{{ col.label }}'{% if not forloop.last %}, {% endif %}{% endfor %} },
+                _columnMap: { {% for col in sidebar_idea_columns %}'{{ col.id }}': '{{ col.label|escapejs }}'{% if not forloop.last %}, {% endif %}{% endfor %} },
                 _defaultGroupId: '{% if sidebar_idea_columns %}{{ sidebar_idea_columns.0.id }}{% endif %}',
 
                 openCreateModal() {

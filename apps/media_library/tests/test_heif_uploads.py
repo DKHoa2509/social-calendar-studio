@@ -12,6 +12,7 @@ from django.core.files.base import ContentFile
 from PIL import Image
 
 from apps.media_library.models import MediaAsset
+from apps.media_library.services import ImageTooLargeError, open_image
 from apps.media_library.tasks import process_media_asset
 from apps.media_library.validators import (
     ALL_ALLOWED_MIMES,
@@ -146,3 +147,24 @@ def test_a_heic_with_transparency_is_flattened_on_white():
     with asset.file.open("rb") as stored, Image.open(stored) as img:
         assert img.mode == "RGB"
         assert img.getpixel((32, 32)) == (255, 255, 255)
+
+
+def test_the_pixel_limit_measures_a_heic_not_its_embedded_thumbnail(settings):
+    """pillow-heif's draft() swaps in the thumbnail, which processing never uses."""
+    settings.MEDIA_LIBRARY_MAX_IMAGE_PIXELS = 1_000_000
+    buffer = io.BytesIO()
+    Image.new("RGB", (1600, 1600)).save(buffer, format="HEIF", thumbnails=[900])
+
+    with pytest.raises(ImageTooLargeError), open_image(buffer, draft_size=(400, 400)):
+        pass
+
+
+def test_a_multi_picture_jpeg_is_measured_after_downscaling_like_any_jpeg(settings):
+    settings.MEDIA_LIBRARY_MAX_IMAGE_PIXELS = 1_000_000
+    buffer = io.BytesIO()
+    frame = Image.new("RGB", (3200, 3200))
+    frame.save(buffer, format="MPO", save_all=True, append_images=[frame])
+
+    with open_image(buffer, draft_size=(400, 400)) as img:
+        assert img.format == "MPO"
+        assert img.width < 3200

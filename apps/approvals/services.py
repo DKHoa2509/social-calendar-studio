@@ -50,6 +50,23 @@ def _resolve_targets(target, *, eligible_from_states=None):
     return target, children, True
 
 
+def _is_client(user, workspace):
+    return WorkspaceMembership.objects.filter(
+        user=user, workspace=workspace, workspace_role=WorkspaceMembership.WorkspaceRole.CLIENT
+    ).exists()
+
+
+def _decidable_by(user, workspace, targets):
+    """The *targets* this user may approve, send back or reject.
+
+    Clients hold ``approve_posts`` too, but only for their own sign-off:
+    everything before ``pending_client`` is the team's internal review.
+    """
+    if _is_client(user, workspace):
+        return [pp for pp in targets if pp.status == "pending_client"]
+    return targets
+
+
 def _transition_or_skip(pp, target_status):
     """Transition *pp* to *target_status*, returning True on success."""
     if pp.status == target_status:
@@ -75,8 +92,16 @@ def _record_action(post, platform_post, user, action, comment=""):
 
 
 def _notify_reviewers(workspace, actor, *, post, event_type, title, body):
-    """Notify every workspace member with ``approve_posts`` (except the actor)."""
-    reviewers = WorkspaceMembership.objects.filter(workspace=workspace).select_related("user", "custom_role")
+    """Notify the team members with ``approve_posts`` (except the actor).
+
+    Clients are left out: they cannot act on the internal review, and
+    ``_notify_clients`` tells them when it is their turn.
+    """
+    reviewers = (
+        WorkspaceMembership.objects.filter(workspace=workspace)
+        .exclude(workspace_role=WorkspaceMembership.WorkspaceRole.CLIENT)
+        .select_related("user", "custom_role")
+    )
     for membership in reviewers:
         perms = membership.effective_permissions
         if perms.get("approve_posts", False) and membership.user != actor:
@@ -143,6 +168,7 @@ def approve_post(target, user, workspace, comment=""):
     post, targets, is_bundled = _resolve_targets(
         target, eligible_from_states={"pending_review", "pending_client", "draft", "rejected", "changes_requested"}
     )
+    targets = _decidable_by(user, workspace, targets)
 
     two_stage = workspace.approval_workflow_mode == "required_internal_and_client"
     moved = []
@@ -197,6 +223,7 @@ def request_changes(target, user, workspace, comment):
         raise ValueError("A comment is required when requesting changes.")
 
     post, targets, is_bundled = _resolve_targets(target, eligible_from_states={"pending_review", "pending_client"})
+    targets = _decidable_by(user, workspace, targets)
 
     moved = []
     with transaction.atomic():
@@ -233,6 +260,7 @@ def reject_post(target, user, workspace, comment):
         raise ValueError("A comment is required when rejecting a post.")
 
     post, targets, is_bundled = _resolve_targets(target, eligible_from_states={"pending_review", "pending_client"})
+    targets = _decidable_by(user, workspace, targets)
 
     moved = []
     with transaction.atomic():
@@ -297,8 +325,11 @@ def resume_hold(target, user, workspace):
     """Lift a client-requested hold — move an ``on_hold`` post back to ``approved``.
 
     Reviewer-side counterpart to :func:`request_hold`, so a held post is never a
-    dead end for the team.
+    dead end for the team. Not for clients: they ask for a hold, the team lifts it.
     """
+    if _is_client(user, workspace):
+        return []
+
     post, targets, is_bundled = _resolve_targets(target, eligible_from_states={"on_hold"})
 
     moved = []

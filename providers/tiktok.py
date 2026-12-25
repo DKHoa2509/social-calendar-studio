@@ -11,7 +11,7 @@ from typing import NoReturn
 from urllib.parse import urlencode
 
 from .base import SocialProvider
-from .exceptions import APIError, OAuthError, PublishError
+from .exceptions import APIError, OAuthError, PublishError, PublishOutcomeUnknownError
 from .types import (
     AccountMetrics,
     AccountProfile,
@@ -448,7 +448,8 @@ class TikTokProvider(SocialProvider):
                 "video_url": content.media_urls[0],
             },
         }
-        body = self._init_video_publish(access_token, payload)
+        with self._final_submission():
+            body = self._init_video_publish(access_token, payload)
         publish_id = body.get("data", {}).get("publish_id", "")
         return PublishResult(
             platform_post_id=publish_id,
@@ -505,18 +506,25 @@ class TikTokProvider(SocialProvider):
         # object is handed to httpx as-is so it is read in chunks off disk —
         # reading it into a bytes object first put the whole video in RSS, which
         # is what took the worker dyno over its memory quota.
-        with open(video_path, "rb") as video:
-            self._request(
-                "PUT",
-                upload_url,
-                headers={
-                    "Content-Type": content_type,
-                    "Content-Length": str(video_size),
-                    "Content-Range": f"bytes 0-{video_size - 1}/{video_size}",
-                },
-                data=video,
-                timeout=120.0,
-            )
+        try:
+            with open(video_path, "rb") as video, self._final_submission(video, video_size):
+                self._request(
+                    "PUT",
+                    upload_url,
+                    headers={
+                        "Content-Type": content_type,
+                        "Content-Length": str(video_size),
+                        "Content-Range": f"bytes 0-{video_size - 1}/{video_size}",
+                    },
+                    data=video,
+                    timeout=120.0,
+                )
+        except PublishOutcomeUnknownError as exc:
+            # TikTok can be asked: hand back the publish_id and let the
+            # engine's confirmation sweep find out, as after a clean upload.
+            if not publish_id:
+                raise
+            logger.warning("Lost TikTok's answer to upload %s; its status will be polled: %s", publish_id, exc)
 
         return PublishResult(
             platform_post_id=publish_id,

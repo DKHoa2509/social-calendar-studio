@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from providers.base import REQUEST_TIMEOUT
-from providers.exceptions import APIError, PublishError, RateLimitError
+from providers.exceptions import APIError, PublishError, PublishOutcomeUnknownError, RateLimitError
 from providers.facebook import FacebookProvider
 from providers.types import PostType, PublishContent, is_video_url
 
@@ -92,14 +92,12 @@ def test_publish_multi_photo_post_requires_feed_post_id():
         side_effect=[
             MagicMock(json=MagicMock(return_value={"id": "photo-1"})),
             MagicMock(json=MagicMock(return_value={"id": "photo-2"})),
+            # Accepted without an id: the post may be live, so its photos stay.
             MagicMock(json=MagicMock(return_value={"success": True})),
-            # best-effort cleanup of the two staged photos after the feed call fails
-            MagicMock(json=MagicMock(return_value={})),
-            MagicMock(json=MagicMock(return_value={})),
         ]
     )
 
-    with pytest.raises(PublishError, match="Failed to publish Facebook multi-photo post"):
+    with pytest.raises(PublishOutcomeUnknownError, match="Failed to publish Facebook multi-photo post"):
         provider.publish_post(
             "page-token",
             PublishContent(
@@ -108,6 +106,8 @@ def test_publish_multi_photo_post_requires_feed_post_id():
                 extra={"page_id": "page-1"},
             ),
         )
+
+    assert "DELETE" not in [c.args[0] for c in provider._request.call_args_list]
 
 
 def test_publish_single_photo_uses_photos_edge_without_staging():
@@ -183,19 +183,19 @@ def test_publish_multi_photo_rejects_too_many_photos():
 
 
 def test_publish_multi_photo_cleans_up_staged_photos_on_feed_failure():
-    """If the feed post fails, every already-staged photo is deleted (best effort)."""
+    """If the feed post is refused, every already-staged photo is deleted (best effort)."""
     provider = FacebookProvider({"client_id": "id", "client_secret": "secret"})
     provider._request = MagicMock(
         side_effect=[
             MagicMock(json=MagicMock(return_value={"id": "photo-1"})),
             MagicMock(json=MagicMock(return_value={"id": "photo-2"})),
-            MagicMock(json=MagicMock(return_value={"success": True})),  # feed: no id
+            APIError("refused", platform="Facebook", status_code=400),  # feed
             MagicMock(json=MagicMock(return_value={})),  # delete photo-1
             MagicMock(json=MagicMock(return_value={})),  # delete photo-2
         ]
     )
 
-    with pytest.raises(PublishError, match="Failed to publish Facebook multi-photo post"):
+    with pytest.raises(APIError, match="refused"):
         provider.publish_post(
             "page-token",
             PublishContent(

@@ -285,7 +285,8 @@ cp .env.example .env
 #   DEBUG=false
 #   ALLOWED_HOSTS=yourdomain.com
 #   APP_URL=https://yourdomain.com
-#   DATABASE_URL=postgres://postgres:<strong-password>@postgres:5432/brightbean
+#   POSTGRES_PASSWORD=<strong-password, e.g. from: openssl rand -hex 32>
+#   DATABASE_URL=postgres://postgres:<the same password>@postgres:5432/brightbean
 
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 docker compose exec app python manage.py createsuperuser
@@ -295,12 +296,22 @@ This starts 5 containers: app (Gunicorn), worker, PostgreSQL, Caddy (auto-HTTPS)
 
 With the default `STORAGE_BACKEND=local`, Caddy serves uploaded media directly from the `media_data` volume at `/media/`, so large images and video never occupy a Gunicorn worker thread and byte-range requests (video seeking) work. Django's own `/media/` route stays available as the fallback for deployments without this proxy.
 
+Only Caddy (ports 80 and 443) is reachable from outside; the app and PostgreSQL stay on the internal Docker network.
+
 To update:
 
 ```bash
 git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
+
+**Changing the database password.** PostgreSQL reads `POSTGRES_PASSWORD` only when its volume is first created. Installs from before it was configurable use the password `postgres`. To replace it, first change it in the running database:
+
+```bash
+docker compose exec postgres psql -U postgres -c "ALTER USER postgres PASSWORD '<strong-password>'"
+```
+
+Then put the same password in `POSTGRES_PASSWORD` and `DATABASE_URL` in `.env`, and run the update command above.
 
 ### Other Platforms
 

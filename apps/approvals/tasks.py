@@ -99,11 +99,16 @@ def _process_stage(stage, status, threshold_hours, now):
 
 
 def _remind_reviewers(post):
-    """Send reminder to workspace members with approve_posts permission."""
+    """Send reminder to team members with approve_posts permission.
+
+    Clients are reminded separately, once the post reaches their stage.
+    """
     workspace = post.workspace
-    memberships = WorkspaceMembership.objects.filter(
-        workspace=workspace,
-    ).select_related("user", "custom_role")
+    memberships = (
+        WorkspaceMembership.objects.filter(workspace=workspace)
+        .exclude(workspace_role=WorkspaceMembership.WorkspaceRole.CLIENT)
+        .select_related("user", "custom_role")
+    )
 
     for membership in memberships:
         perms = membership.effective_permissions

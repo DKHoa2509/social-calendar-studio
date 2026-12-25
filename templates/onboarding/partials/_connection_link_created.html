@@ -30,7 +30,7 @@
             "
         >
         <button
-            @click="navigator.clipboard.writeText('{{ link_url }}'); copied = true; setTimeout(() => copied = false, 2000)"
+            @click="navigator.clipboard.writeText('{{ link_url|escapejs }}'); copied = true; setTimeout(() => copied = false, 2000)"
             style="
                 padding: 9px 14px;
                 font-size: 0.8125rem; font-weight: 600;

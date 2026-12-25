@@ -10,6 +10,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.common.htmx import toast_response
 from apps.composer.models import Post, PostVersion
+from apps.media_library.validators import BROWSER_IMAGE_MIMES, sniff_mime
 from apps.members.decorators import require_permission, require_workspace_role
 from apps.workspaces.models import Workspace
 
@@ -317,10 +318,14 @@ def comment_attachment(request, workspace_id, post_id, comment_id):
     except Exception:  # noqa: BLE001 - storage backends raise varied errors (OSError, botocore ClientError)
         raise Http404("Attachment is no longer stored.") from None
 
-    response = FileResponse(handle)
-    # Belt and braces: these are ImageFields, so Django's own
-    # validate_image_file_extension already refuses an .html suffix, but this
-    # response never passes through a CDN or proxy that would add it.
+    # Typed by its bytes, never its name: files stored before uploads were
+    # checked can be anything, so whatever is not an image is only downloaded.
+    mime = sniff_mime(handle)
+    if mime in BROWSER_IMAGE_MIMES:
+        response = FileResponse(handle, content_type=mime)
+    else:
+        response = FileResponse(handle, as_attachment=True, content_type="application/octet-stream")
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     response["X-Content-Type-Options"] = "nosniff"
     response["Cache-Control"] = "private, max-age=3600"
     return response

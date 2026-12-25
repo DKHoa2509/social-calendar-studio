@@ -9,7 +9,7 @@
 
     <div class="flex items-center gap-3">
         <!-- List / Calendar toggle -->
-        <div class="flex items-center bg-stone-50 rounded-full p-0.5" x-data="{ activeMode: '{{ mode|default:'calendar' }}' }">
+        <div class="flex items-center bg-stone-50 rounded-full p-0.5" x-data="{ activeMode: '{{ mode|default:'calendar'|escapejs }}' }">
             <button class="view-btn{% if mode == 'list' %} active{% endif %}" :class="{ active: activeMode === 'list' }"
                     @click="activeMode = 'list'"
                     hx-get="{% url 'calendar:calendar' workspace_id=workspace.id %}?mode=list&tab={{ active_tab|default:'queue' }}&_switch_mode=1"
@@ -467,13 +467,13 @@ function bulkBar() {
 }
 function calendarApp() {
     return {
-        activeView: '{{ view_type }}',
+        activeView: '{{ view_type|escapejs }}',
         draggedPlatformPostId: null,
         calendarFilters: {
-            status: '{{ active_filters.statuses.0|default:"" }}',
+            status: '{{ active_filters.statuses.0|default:""|escapejs }}',
             channels: [],
-            tag: '{{ active_filters.tags.0|default:"" }}',
-            tz: '{{ display_timezone|default:"UTC" }}',
+            tag: '{{ active_filters.tags.0|default:""|escapejs }}',
+            tz: '{{ display_timezone|default:"UTC"|escapejs }}',
         },
 
         reloadCalendar() {
@@ -615,10 +615,10 @@ function calendarApp() {
 
 function publishList() {
     return {
-        activeTab: '{{ active_tab|default:"queue" }}',
+        activeTab: '{{ active_tab|default:"queue"|escapejs }}',
         selectedChannels: [],
         activeTag: '',
-        displayTimezone: '{{ display_timezone|default:"UTC" }}',
+        displayTimezone: '{{ display_timezone|default:"UTC"|escapejs }}',
 
         tabUrls: {
             queue: '{% url "calendar:publish_tab_queue" workspace_id=workspace.id %}',
